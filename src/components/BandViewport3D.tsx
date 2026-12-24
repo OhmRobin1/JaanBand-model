@@ -1583,19 +1583,26 @@ export function BandViewport3D({
         bloomOpacity = 0.15 + scan * 0.3;
         lightIntensity = 1.0 + scan * 1.4;
         buzzerWaveMat.opacity = 0;
-      } else if (isCritical) {
-        haloColorHex = isDisc ? 0xf97316 : 0xef4444;
-        const strobe = Math.sin(elapsed * 16) > 0 ? 1 : 0.15;
-        haloIntensity = strobe * 3.6;
-        bloomOpacity = strobe * 0.52;
-        lightIntensity = strobe * 2.8;
+      } else if (isDisc) {
+        haloColorHex = 0xf97316;
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.8);
+        haloIntensity = 0.7 + pulse * 1.1;
+        bloomOpacity = 0.08 + pulse * 0.16;
+        lightIntensity = 0.55 + pulse * 0.75;
+        buzzerWaveMat.opacity = 0;
+      } else if (cur.condition === 'critical') {
+        haloColorHex = 0xef4444;
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.0);
+        haloIntensity = 1.0 + pulse * 2.0;
+        bloomOpacity = 0.12 + pulse * 0.28;
+        lightIntensity = 0.9 + pulse * 1.4;
 
-        // Expanding acoustic buzzer shockwave ring
-        const wave = (elapsed * 1.7) % 1;
-        const ws = 1 + wave * 0.55;
+        // Smooth expanding buzzer ring
+        const wave = (elapsed * 1.0) % 1;
+        const ws = 1 + wave * 0.48;
         buzzerWaveMesh.scale.set(ws, ws, 1);
         buzzerWaveMat.color.setHex(haloColorHex);
-        buzzerWaveMat.opacity = (1 - wave) * 0.58;
+        buzzerWaveMat.opacity = (1 - wave) * 0.4;
       } else if (isCaution) {
         haloColorHex = 0xe3a72f;
         const triplePulse = Math.pow(Math.max(0, Math.sin(elapsed * 6.5)), 2);
