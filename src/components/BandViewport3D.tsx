@@ -1809,7 +1809,7 @@ export function BandViewport3D({
       if (cur.autoOrbit && !cur.presetTransitionActive) {
         bandGroup.rotation.y += delta * 0.24;
       }
-      bandGroup.position.y = Math.sin(elapsed * 1.4) * 0.04;
+      bandGroup.position.y = 0;
 
       const pulseSpeed = cur.isDiagnosing
         ? 8.5
