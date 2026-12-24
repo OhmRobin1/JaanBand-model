@@ -1536,17 +1536,14 @@ export function BandViewport3D({
       explodeFactor = THREE.MathUtils.damp(explodeFactor, targetExplode, 7, delta);
 
       // Subtle high-frequency haptic buzz vibration when Critical / Disconnect alert fires
-      const buzzX = isCritical ? Math.sin(elapsed * 95) * 0.012 : 0;
-      const buzzY = isCritical ? Math.cos(elapsed * 82) * 0.008 : 0;
-
       if (cur.mountMode === 'helmet') {
-        coreGroup.position.set(buzzX, 0.44 + buzzY, 1.66 + explodeFactor * 0.56);
+        coreGroup.position.set(0, 0.44, 1.66 + explodeFactor * 0.56);
         coreGroup.rotation.set(0, 0, 0);
       } else if (cur.mountMode === 'bicep') {
-        coreGroup.position.set(buzzX, 1.36 + explodeFactor * 0.52 + buzzY, 0);
+        coreGroup.position.set(0, 1.36 + explodeFactor * 0.52, 0);
         coreGroup.rotation.set(-Math.PI / 2, 0, 0);
       } else {
-        coreGroup.position.set(buzzX, 1.13 + explodeFactor * 0.48 + buzzY, 0);
+        coreGroup.position.set(0, 1.13 + explodeFactor * 0.48, 0);
         coreGroup.rotation.set(-Math.PI / 2, 0, 0);
       }
 
