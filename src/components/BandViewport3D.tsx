@@ -1189,15 +1189,15 @@ export function BandViewport3D({
     const pipAlcMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x64748b }));
 
     const pipBle = new THREE.Mesh(pipGeo, pipBleMat);
-    pipBle.position.set(-0.308, 0.052, 0.02);
+    pipBle.position.set(-0.308, 0.052, 0.022);
     topCapGroup.add(pipBle);
 
     const pipPpg = new THREE.Mesh(pipGeo, pipPpgMat);
-    pipPpg.position.set(-0.308, 0.0, 0.02);
+    pipPpg.position.set(-0.308, 0.0, 0.022);
     topCapGroup.add(pipPpg);
 
     const pipAlc = new THREE.Mesh(pipGeo, pipAlcMat);
-    pipAlc.position.set(-0.308, -0.052, 0.02);
+    pipAlc.position.set(-0.308, -0.052, 0.022);
     topCapGroup.add(pipAlc);
 
     // =========================================================================
