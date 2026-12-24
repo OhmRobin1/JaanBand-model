@@ -1104,7 +1104,7 @@ export function BandViewport3D({
       }),
     );
     const haloBloom = new THREE.Mesh(haloBloomGeo, haloBloomMat);
-    haloBloom.position.z = 0.029;
+    haloBloom.position.z = 0.032;
     topCapGroup.add(haloBloom);
 
     // Expanding acoustic buzzer shockwave ring (shown during Critical / Disconnect)
