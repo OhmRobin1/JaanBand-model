@@ -1152,10 +1152,18 @@ export function BandViewport3D({
     // SOS Textured Cap Graphic Plane
     const sosGraphic = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(0.46, 0.21)),
-      trackMat(new THREE.MeshStandardMaterial({ map: sosTex, roughness: 0.58, metalness: 0.08 })),
+      trackMat(
+        new THREE.MeshStandardMaterial({
+          map: sosTex,
+          roughness: 0.58,
+          metalness: 0.08,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      ),
     );
-    sosGraphic.position.z = 0.042;
-    topCapGroup.add(sosGraphic);
+    sosGraphic.position.z = 0.045;
 
     // Safety-orange recessed perimeter collar around SOS button
     const sosCollarGeo = trackGeo(
