@@ -6,6 +6,8 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import {
   ChevronDown,
   ChevronUp,
+  Eye,
+  EyeOff,
   HardHat,
   Layers,
   RotateCcw,
@@ -58,7 +60,7 @@ const CAMERA_PRESETS: Record<
     sensorSpec: '',
     accentClass: 'text-emeraldGlow',
     accentHex: '#00e599',
-    pos: [0.55, 2.25, 4.55],
+    pos: [0.65, 2.35, 4.45],
     target: [0, 0.14, 0],
   },
   sensor: {
@@ -90,12 +92,12 @@ const CAMERA_PRESETS: Record<
   },
   profile: {
     label: 'Profile',
-    sensorDevice: 'nRF52 BLE Radio + 10s Breath Wake Switch',
-    sensorSpec: 'IK07 Polycarbonate Core · Conformal Resin Potted',
+    sensorDevice: 'Screenless IK07 Core + 85dB Piezo + 360° Halo',
+    sensorSpec: 'No Fragile Glass · Resin Potted · 16+ hr Runtime',
     accentClass: 'text-slate-200',
     accentHex: '#e2e8f0',
-    pos: [3.65, 0.72, 1.45],
-    target: [0, 0.12, 0],
+    pos: [3.45, 0.85, 1.45],
+    target: [0, 0.14, 0],
   },
 };
 
@@ -120,6 +122,164 @@ function getPresetSensorInfo(preset: CameraPreset, mountMode: MountMode) {
   }
   const p = CAMERA_PRESETS[preset];
   return { device: p.sensorDevice, spec: p.sensorSpec };
+}
+
+function createRoundedRectShape(hw: number, hh: number, r: number): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(-hw + r, -hh);
+  s.lineTo(hw - r, -hh);
+  s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  s.lineTo(hw, hh - r);
+  s.quadraticCurveTo(hw, hh, hw - r, hh);
+  s.lineTo(-hw + r, hh);
+  s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  s.lineTo(-hw, -hh + r);
+  s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+  return s;
+}
+
+function createRoundedRectHole(hw: number, hh: number, r: number): THREE.Path {
+  const p = new THREE.Path();
+  // Clockwise inner winding for proper ExtrudeGeometry hole cutout
+  p.moveTo(-hw + r, -hh);
+  p.quadraticCurveTo(-hw, -hh, -hw, -hh + r);
+  p.lineTo(-hw, hh - r);
+  p.quadraticCurveTo(-hw, hh, -hw + r, hh);
+  p.lineTo(hw - r, hh);
+  p.quadraticCurveTo(hw, hh, hw, hh - r);
+  p.lineTo(hw, -hh + r);
+  p.quadraticCurveTo(hw, -hh, hw - r, -hh);
+  p.lineTo(-hw + r, -hh);
+  return p;
+}
+
+function createRoundedRingGeo(
+  outerHW: number,
+  outerHH: number,
+  outerR: number,
+  innerHW: number,
+  innerHH: number,
+  innerR: number,
+  depth: number,
+  bevelSize = 0.008,
+): THREE.ExtrudeGeometry {
+  const shape = createRoundedRectShape(outerHW, outerHH, outerR);
+  shape.holes.push(createRoundedRectHole(innerHW, innerHH, innerR));
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: bevelSize > 0,
+    bevelSegments: 3,
+    steps: 1,
+    bevelSize,
+    bevelThickness: bevelSize,
+  });
+  geo.center();
+  return geo;
+}
+
+function createSOSFaceTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#141a24';
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Subtle tactile elastomer micro-grain & grip ribs
+    for (let x = 22; x < 490; x += 14) {
+      ctx.fillStyle = 'rgba(255,255,255,0.032)';
+      ctx.fillRect(x, 18, 2, 220);
+    }
+    for (let i = 0; i < 4500; i++) {
+      const a = Math.random() * 0.04;
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.fillRect(Math.random() * 512, Math.random() * 256, 2, 2);
+    }
+
+    // Center shield + pulse icon
+    ctx.strokeStyle = '#f97316';
+    ctx.lineWidth = 10;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(156, 56);
+    ctx.lineTo(208, 76);
+    ctx.quadraticCurveTo(204, 152, 156, 194);
+    ctx.quadraticCurveTo(108, 152, 104, 76);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Heartbeat EKG inside shield
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(118, 126);
+    ctx.lineTo(136, 126);
+    ctx.lineTo(148, 96);
+    ctx.lineTo(160, 154);
+    ctx.lineTo(172, 112);
+    ctx.lineTo(182, 126);
+    ctx.lineTo(194, 126);
+    ctx.stroke();
+
+    // Crisp laser-etched typography
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 46px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('SOS / ACK', 232, 124);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 18px "JetBrains Mono", monospace';
+    ctx.fillText('HOLD 3s EMERGENCY', 234, 158);
+
+    ctx.fillStyle = '#f97316';
+    ctx.font = 'bold 14px "JetBrains Mono", monospace';
+    ctx.fillText('IP68 • NO GLASS', 234, 184);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createInternalPCBTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#064e3b';
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Copper traces
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 4;
+    for (let y = 32; y < 232; y += 22) {
+      ctx.beginPath();
+      ctx.moveTo(24, y);
+      ctx.lineTo(488, y);
+      ctx.stroke();
+    }
+    // Gold bus border & vias
+    ctx.strokeStyle = '#e3a72f';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(12, 12, 488, 232);
+    ctx.fillStyle = '#facc15';
+    for (let x = 44; x < 480; x += 48) {
+      ctx.beginPath();
+      ctx.arc(x, 26, 5, 0, Math.PI * 2);
+      ctx.arc(x, 230, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Silkscreen
+    ctx.fillStyle = '#ecfdf5';
+    ctx.font = 'bold 19px "JetBrains Mono", monospace';
+    ctx.fillText('JAANCORE MK-IV • REV 3.0', 26, 206);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 const _targetCamPos = new THREE.Vector3();
@@ -168,6 +328,7 @@ export function BandViewport3D({
   const [autoOrbit, setAutoOrbit] = useState(true);
   const [activePreset, setActivePreset] = useState<CameraPreset>('hero');
   const [hudCollapsed, setHudCollapsed] = useState(false);
+  const [xRayHelmet, setXRayHelmet] = useState(true);
   const [webglError, setWebglError] = useState(false);
 
   const stateRef = useRef({
@@ -182,6 +343,7 @@ export function BandViewport3D({
     isDiagnosing,
     exploded,
     autoOrbit,
+    xRayHelmet,
     presetTransitionActive: false,
     preset: 'hero' as CameraPreset,
   });
@@ -197,16 +359,13 @@ export function BandViewport3D({
   stateRef.current.isDiagnosing = isDiagnosing;
   stateRef.current.exploded = exploded;
   stateRef.current.autoOrbit = autoOrbit;
+  stateRef.current.xRayHelmet = xRayHelmet;
 
   const triggerPreset = (preset: CameraPreset) => {
     setActivePreset(preset);
     stateRef.current.preset = preset;
     stateRef.current.presetTransitionActive = true;
-    if (preset === 'hero') {
-      setAutoOrbit(true);
-    } else {
-      setAutoOrbit(false);
-    }
+    setAutoOrbit(preset === 'hero');
   };
 
   useEffect(() => {
@@ -235,7 +394,7 @@ export function BandViewport3D({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.2;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -263,7 +422,7 @@ export function BandViewport3D({
     controls.dampingFactor = 0.06;
     controls.enablePan = false;
     controls.minDistance = 1.5;
-    controls.maxDistance = 8.2;
+    controls.maxDistance = 8.4;
     controls.target.set(...CAMERA_PRESETS.hero.target);
 
     controls.addEventListener('start', () => {
@@ -277,10 +436,10 @@ export function BandViewport3D({
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    const hemiLight = new THREE.HemisphereLight(0xcbe7ff, 0x101820, 0.78);
+    const hemiLight = new THREE.HemisphereLight(0xcbe7ff, 0x101820, 0.8);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6e8, 2.25);
+    const keyLight = new THREE.DirectionalLight(0xfff6e8, 2.3);
     keyLight.position.set(4, 5.5, 4.5);
     if (!isSoftwareGl) {
       keyLight.castShadow = true;
@@ -301,16 +460,20 @@ export function BandViewport3D({
     rimLight.position.set(-3.5, 3.5, -4.5);
     scene.add(rimLight);
 
-    const fillEmeraldLight = new THREE.DirectionalLight(0x00e599, 1.15);
+    const fillEmeraldLight = new THREE.DirectionalLight(0x00e599, 1.0);
     fillEmeraldLight.position.set(-4.5, -1.2, 2.8);
     scene.add(fillEmeraldLight);
 
-    const goldWarmLight = new THREE.PointLight(0xe3a72f, 1.15, 10);
+    const goldWarmLight = new THREE.PointLight(0xe3a72f, 1.1, 10);
     goldWarmLight.position.set(2.2, -2.0, 2.2);
     scene.add(goldWarmLight);
 
-    const focusLight = new THREE.PointLight(0x00e599, 0, 4.0);
+    const focusLight = new THREE.PointLight(0x00e599, 0, 4.2);
     scene.add(focusLight);
+
+    // Dynamic Halo bounce light illuminating the bezel & straps
+    const haloLight = new THREE.PointLight(0x00e599, 1.6, 3.0);
+    scene.add(haloLight);
 
     if (!isSoftwareGl) {
       RectAreaLightUniformsLib.init();
@@ -319,6 +482,24 @@ export function BandViewport3D({
       topSoftbox.lookAt(0, 0.3, 0);
       scene.add(topSoftbox);
     }
+
+    // Track disposable resources
+    const geometriesToDispose: THREE.BufferGeometry[] = [];
+    const materialsToDispose: THREE.Material[] = [];
+    const texturesToDispose: THREE.Texture[] = [];
+
+    const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+      geometriesToDispose.push(g);
+      return g;
+    };
+    const trackMat = <T extends THREE.Material>(m: T): T => {
+      materialsToDispose.push(m);
+      return m;
+    };
+    const trackTex = <T extends THREE.Texture>(t: T): T => {
+      texturesToDispose.push(t);
+      return t;
+    };
 
     // Grounded Contact Shadow
     const shadowCanvas = document.createElement('canvas');
@@ -333,15 +514,17 @@ export function BandViewport3D({
       sCtx.fillStyle = grad;
       sCtx.fillRect(0, 0, 256, 256);
     }
-    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+    const shadowTex = trackTex(new THREE.CanvasTexture(shadowCanvas));
     const contactShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.8, 3.2),
-      new THREE.MeshBasicMaterial({
-        map: shadowTex,
-        transparent: true,
-        depthWrite: false,
-        opacity: 0.65,
-      }),
+      trackGeo(new THREE.PlaneGeometry(4.8, 3.2)),
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          map: shadowTex,
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.65,
+        }),
+      ),
     );
     contactShadow.rotation.x = -Math.PI / 2;
     contactShadow.position.y = -1.72;
@@ -350,7 +533,7 @@ export function BandViewport3D({
     const bandGroup = new THREE.Group();
     scene.add(bandGroup);
 
-    // Procedural micro-groove texture
+    // Procedural micro-groove texture for rugged straps
     const bumpCanvas = document.createElement('canvas');
     bumpCanvas.width = 128;
     bumpCanvas.height = 128;
@@ -358,40 +541,62 @@ export function BandViewport3D({
     if (bCtx) {
       bCtx.fillStyle = '#808080';
       bCtx.fillRect(0, 0, 128, 128);
-      bCtx.fillStyle = '#9a9a9a';
+      bCtx.fillStyle = '#9e9e9e';
       for (let i = 0; i < 128; i += 4) {
         bCtx.fillRect(0, i, 128, 1.5);
       }
     }
-    const bumpTex = new THREE.CanvasTexture(bumpCanvas);
+    const bumpTex = trackTex(new THREE.CanvasTexture(bumpCanvas));
     bumpTex.wrapS = THREE.RepeatWrapping;
     bumpTex.wrapT = THREE.RepeatWrapping;
     bumpTex.repeat.set(12, 42);
 
-    const bandMat = new THREE.MeshStandardMaterial({
-      color: finish.bandColor,
-      roughness: finish.bandRoughness,
-      metalness: finish.bandMetalness,
-      bumpMap: bumpTex,
-      bumpScale: 0.016,
-    });
+    const bandMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: finish.bandColor,
+        roughness: finish.bandRoughness,
+        metalness: finish.bandMetalness,
+        bumpMap: bumpTex,
+        bumpScale: 0.018,
+      }),
+    );
 
-    const claspMat = new THREE.MeshPhysicalMaterial({
-      color: finish.claspColor,
-      roughness: finish.claspRoughness,
-      metalness: finish.claspMetalness,
-      anisotropy: 0.8,
-      clearcoat: 0.25,
-    });
+    const claspMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: finish.claspColor,
+        roughness: finish.claspRoughness,
+        metalness: finish.claspMetalness,
+        anisotropy: 0.8,
+        clearcoat: 0.25,
+      }),
+    );
 
-    const claspRingMat = new THREE.MeshStandardMaterial({
-      color: 0x0b0e12,
-      roughness: 0.3,
-      metalness: 0.7,
-    });
+    const claspRingMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0b0e12,
+        roughness: 0.3,
+        metalness: 0.75,
+      }),
+    );
+
+    const safetyOrangeMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        roughness: 0.35,
+        metalness: 0.35,
+      }),
+    );
+
+    const steelMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1,
+        roughness: 0.22,
+        metalness: 0.94,
+      }),
+    );
 
     // =========================================================================
-    // MOUNT 1: WRIST SILICONE STRAP (₹20 Replaceable Elastomer Loop + Clasp)
+    // MOUNT 1: WRIST SILICONE STRAP (₹20 Replaceable Loop + Lugs + Holes + Clasp)
     // =========================================================================
     const wristMountGroup = new THREE.Group();
     bandGroup.add(wristMountGroup);
@@ -399,15 +604,12 @@ export function BandViewport3D({
     const rx = 1.54;
     const ry = 1.12;
     class WristCurve extends THREE.Curve<THREE.Vector3> {
-      constructor() {
-        super();
-      }
       getPoint(t: number, optionalTarget = new THREE.Vector3()) {
         const angle = 2 * Math.PI * t;
         return optionalTarget.set(Math.sin(angle) * rx, Math.cos(angle) * ry, 0);
       }
     }
-    const wristGeo = new THREE.TubeGeometry(new WristCurve(), 160, 0.24, 24, true);
+    const wristGeo = trackGeo(new THREE.TubeGeometry(new WristCurve(), 160, 0.24, 24, true));
     const wPos = wristGeo.attributes.position;
     for (let i = 0; i < wPos.count; i++) {
       const vx = wPos.getX(i);
@@ -424,36 +626,65 @@ export function BandViewport3D({
     wristMesh.receiveShadow = true;
     wristMountGroup.add(wristMesh);
 
-    const claspGroup = new THREE.Group();
-    const claspShape = new THREE.Shape();
-    const clW = 0.17;
-    const clH = 0.245;
-    const clR = 0.05;
-    claspShape.moveTo(-clW + clR, -clH);
-    claspShape.lineTo(clW - clR, -clH);
-    claspShape.quadraticCurveTo(clW, -clH, clW, -clH + clR);
-    claspShape.lineTo(clW, clH - clR);
-    claspShape.quadraticCurveTo(clW, clH, clW - clR, clH);
-    claspShape.lineTo(-clW + clR, clH);
-    claspShape.quadraticCurveTo(-clW, clH, -clW, clH - clR);
-    claspShape.lineTo(-clW, -clH + clR);
-    claspShape.quadraticCurveTo(-clW, -clH, -clW + clR, -clH);
+    // Molded quick-release lugs with steel spring pins flanking the puck
+    const lugGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.14, 0.56));
+    const pinGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.6, 12));
+    pinGeo.rotateX(Math.PI / 2);
+    for (const side of [-1, 1]) {
+      const lug = new THREE.Mesh(lugGeo, bandMat);
+      lug.position.set(side * 0.54, 1.07, 0);
+      lug.rotation.z = side * -0.26;
+      wristMountGroup.add(lug);
 
-    const claspMainGeo = new THREE.ExtrudeGeometry(claspShape, {
-      depth: 0.16,
-      bevelEnabled: true,
-      bevelSegments: 3,
-      steps: 1,
-      bevelSize: 0.025,
-      bevelThickness: 0.025,
-    });
+      const pin = new THREE.Mesh(pinGeo, steelMat);
+      pin.position.set(side * 0.6, 1.06, 0);
+      wristMountGroup.add(pin);
+    }
+
+    // Molded strap adjustment / ventilation holes along lower side curve
+    const holeGeo = trackGeo(new THREE.BoxGeometry(0.1, 0.05, 0.11));
+    const holeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 0.9 }));
+    for (let i = 0; i < 6; i++) {
+      const ang = Math.PI * 0.62 + i * 0.14;
+      const hx = Math.sin(ang) * (rx + 0.088);
+      const hy = Math.cos(ang) * (ry + 0.088);
+      const hole = new THREE.Mesh(holeGeo, holeMat);
+      hole.position.set(hx, hy, 0);
+      hole.rotation.z = Math.atan2(hy / ry, hx / rx);
+      wristMountGroup.add(hole);
+    }
+
+    // Twin silicone keeper loops flanking the buckle
+    const keeperGeo = trackGeo(new THREE.BoxGeometry(0.12, 0.21, 0.525));
+    for (const ka of [Math.PI - 0.34, Math.PI + 0.34]) {
+      const kx = Math.sin(ka) * rx;
+      const ky = Math.cos(ka) * ry;
+      const keeper = new THREE.Mesh(keeperGeo, bandMat);
+      keeper.position.set(kx, ky, 0);
+      keeper.rotation.z = Math.atan2(-kx / rx, ky / ry);
+      wristMountGroup.add(keeper);
+    }
+
+    // Anodized Industrial Clasp Assembly
+    const claspGroup = new THREE.Group();
+    const claspShape = createRoundedRectShape(0.17, 0.245, 0.05);
+    const claspMainGeo = trackGeo(
+      new THREE.ExtrudeGeometry(claspShape, {
+        depth: 0.16,
+        bevelEnabled: true,
+        bevelSegments: 3,
+        steps: 1,
+        bevelSize: 0.025,
+        bevelThickness: 0.025,
+      }),
+    );
     claspMainGeo.center();
     claspMainGeo.rotateX(-Math.PI / 2);
     const claspMain = new THREE.Mesh(claspMainGeo, claspMat);
     claspMain.castShadow = true;
     claspGroup.add(claspMain);
 
-    const claspTrimGeo = new THREE.BoxGeometry(0.022, 0.215, 0.515);
+    const claspTrimGeo = trackGeo(new THREE.BoxGeometry(0.022, 0.215, 0.515));
     const claspTrimL = new THREE.Mesh(claspTrimGeo, claspRingMat);
     claspTrimL.position.x = -0.145;
     claspGroup.add(claspTrimL);
@@ -462,11 +693,19 @@ export function BandViewport3D({
     claspTrimR.position.x = 0.145;
     claspGroup.add(claspTrimR);
 
+    // Subtle safety-orange clasp accent latch bar
+    const latchBar = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.06, 0.04, 0.34)),
+      safetyOrangeMat,
+    );
+    latchBar.position.set(0, -0.11, 0);
+    claspGroup.add(latchBar);
+
     claspGroup.position.set(0, -1.12, 0);
     wristMountGroup.add(claspGroup);
 
     // =========================================================================
-    // MOUNT 2: UPPER BICEP ARMBAND (Wide Breathable Elasticated Industrial Cuff)
+    // MOUNT 2: UPPER BICEP ARMBAND (Breathable Cuff + Reflective Stripes + Cradle)
     // =========================================================================
     const bicepMountGroup = new THREE.Group();
     bandGroup.add(bicepMountGroup);
@@ -474,15 +713,12 @@ export function BandViewport3D({
     const brx = 1.92;
     const bry = 1.32;
     class BicepCurve extends THREE.Curve<THREE.Vector3> {
-      constructor() {
-        super();
-      }
       getPoint(t: number, optionalTarget = new THREE.Vector3()) {
         const angle = 2 * Math.PI * t;
         return optionalTarget.set(Math.sin(angle) * brx, Math.cos(angle) * bry, 0);
       }
     }
-    const bicepGeo = new THREE.TubeGeometry(new BicepCurve(), 160, 0.34, 24, true);
+    const bicepGeo = trackGeo(new THREE.TubeGeometry(new BicepCurve(), 160, 0.34, 24, true));
     const bPos = bicepGeo.attributes.position;
     for (let i = 0; i < bPos.count; i++) {
       const vx = bPos.getX(i);
@@ -495,19 +731,49 @@ export function BandViewport3D({
     }
     bicepGeo.computeVertexNormals();
 
-    const bicepBandMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.72,
-      metalness: 0.08,
-      bumpMap: bumpTex,
-      bumpScale: 0.024,
-    });
+    const bicepBandMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.72,
+        metalness: 0.08,
+        bumpMap: bumpTex,
+        bumpScale: 0.028,
+      }),
+    );
     const bicepMesh = new THREE.Mesh(bicepGeo, bicepBandMat);
     bicepMesh.castShadow = true;
     bicepMesh.receiveShadow = true;
     bicepMountGroup.add(bicepMesh);
 
-    const bicepBuckleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.72);
+    // Twin high-vis reflective safety-orange piping strips along cuff edges
+    const stripeGeo = trackGeo(new THREE.TubeGeometry(new BicepCurve(), 120, 0.024, 8, true));
+    const sPos = stripeGeo.attributes.position;
+    for (let i = 0; i < sPos.count; i++) {
+      const vx = sPos.getX(i);
+      const vy = sPos.getY(i);
+      const theta = Math.atan2(vx / brx, vy / bry);
+      const cx = Math.sin(theta) * (brx + 0.098);
+      const cy = Math.cos(theta) * (bry + 0.098);
+      sPos.setX(i, cx + (vx - Math.sin(theta) * brx) * 0.4);
+      sPos.setY(i, cy + (vy - Math.cos(theta) * bry) * 0.4);
+    }
+    stripeGeo.computeVertexNormals();
+    const refStripeMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0x7c2d12,
+        emissiveIntensity: 0.35,
+        roughness: 0.3,
+        metalness: 0.25,
+      }),
+    );
+    for (const sz of [-0.28, 0.28]) {
+      const st = new THREE.Mesh(stripeGeo, refStripeMat);
+      st.position.z = sz;
+      bicepMountGroup.add(st);
+    }
+
+    const bicepBuckleGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.18, 0.72));
     const bicepBuckleL = new THREE.Mesh(bicepBuckleGeo, claspMat);
     bicepBuckleL.position.set(-1.32, 0.94, 0);
     bicepBuckleL.rotation.z = 0.62;
@@ -518,40 +784,58 @@ export function BandViewport3D({
     bicepBuckleR.rotation.z = -0.62;
     bicepMountGroup.add(bicepBuckleR);
 
-    // Quick-release snap cradle sitting under the puck on Bicep
-    const cradleMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.32,
-      metalness: 0.65,
-    });
-    const bicepCradleGeo = new THREE.BoxGeometry(0.96, 0.075, 0.58);
+    // Quick-release snap cradle + 4 orange corner clips holding the puck
+    const cradleMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.32,
+        metalness: 0.65,
+      }),
+    );
+    const bicepCradleGeo = trackGeo(new THREE.BoxGeometry(1.02, 0.085, 0.62));
     const bicepCradle = new THREE.Mesh(bicepCradleGeo, cradleMat);
     bicepCradle.position.set(0, 1.32, 0);
     bicepMountGroup.add(bicepCradle);
 
+    const cornerClipGeo = trackGeo(new THREE.BoxGeometry(0.14, 0.12, 0.08));
+    for (const cx of [-0.42, 0.42]) {
+      for (const cz of [-0.26, 0.26]) {
+        const clip = new THREE.Mesh(cornerClipGeo, safetyOrangeMat);
+        clip.position.set(cx, 1.38, cz);
+        bicepMountGroup.add(clip);
+      }
+    }
+
     // =========================================================================
-    // MOUNT 3: HARDHAT / HELMET LINER CLIP (Swept Safety Shell + Temporal Probe)
+    // MOUNT 3: HARDHAT / HELMET LINER CLIP (X-Ray Toggle + Forehead Sweatband)
     // =========================================================================
     const helmetMountGroup = new THREE.Group();
     bandGroup.add(helmetMountGroup);
 
-    const helmetShellMat = new THREE.MeshPhysicalMaterial({
-      color: 0xeab308, // High-visibility safety construction helmet yellow
-      roughness: 0.22,
-      metalness: 0.08,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.12,
-      side: THREE.DoubleSide,
-    });
-    // Swept industrial hardhat dome cap
-    const helmetDomeGeo = new THREE.SphereGeometry(
-      1.78,
-      40,
-      20,
-      0,
-      Math.PI * 2,
-      0,
-      Math.PI * 0.42,
+    const helmetShellMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xeab308,
+        roughness: 0.22,
+        metalness: 0.06,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.12,
+        transparent: true,
+        opacity: 0.44,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const helmetRimMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xeab308,
+        roughness: 0.26,
+        metalness: 0.06,
+        clearcoat: 0.72,
+      }),
+    );
+
+    const helmetDomeGeo = trackGeo(
+      new THREE.SphereGeometry(1.78, 44, 24, 0, Math.PI * 2, 0, Math.PI * 0.42),
     );
     const helmetDome = new THREE.Mesh(helmetDomeGeo, helmetShellMat);
     helmetDome.position.set(0, -0.05, 0);
@@ -559,446 +843,540 @@ export function BandViewport3D({
     helmetDome.castShadow = true;
     helmetMountGroup.add(helmetDome);
 
-    // Center safety crest ridge
-    const crestGeo = new THREE.BoxGeometry(0.16, 0.22, 2.25);
+    // Center & side reinforcing safety crest ridges
+    const crestGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.22, 2.25));
     const crestMesh = new THREE.Mesh(crestGeo, helmetShellMat);
     crestMesh.position.set(0, 1.45, -0.05);
     helmetMountGroup.add(crestMesh);
 
-    // Front visor brim
-    const brimGeo = new THREE.CylinderGeometry(
-      1.75,
-      1.86,
-      0.06,
-      36,
-      1,
-      true,
-      -Math.PI * 0.34,
-      Math.PI * 0.68,
+    const sideRibGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.12, 1.9));
+    for (const rxOff of [-0.46, 0.46]) {
+      const sRib = new THREE.Mesh(sideRibGeo, helmetShellMat);
+      sRib.position.set(rxOff, 1.38, -0.08);
+      sRib.rotation.z = rxOff > 0 ? -0.25 : 0.25;
+      helmetMountGroup.add(sRib);
+    }
+
+    // Perimeter rain gutter lip + front visor brim
+    const gutterGeo = trackGeo(new THREE.TorusGeometry(1.66, 0.065, 14, 60));
+    gutterGeo.scale(0.99, 1.18, 0.72);
+    const gutterMesh = new THREE.Mesh(gutterGeo, helmetRimMat);
+    gutterMesh.rotation.x = Math.PI / 2;
+    gutterMesh.position.set(0, 0.37, 0.0);
+    helmetMountGroup.add(gutterMesh);
+
+    const brimGeo = trackGeo(
+      new THREE.CylinderGeometry(
+        1.75,
+        1.86,
+        0.06,
+        36,
+        1,
+        true,
+        -Math.PI * 0.34,
+        Math.PI * 0.68,
+      ),
     );
-    const brimMesh = new THREE.Mesh(brimGeo, helmetShellMat);
+    const brimMesh = new THREE.Mesh(brimGeo, helmetRimMat);
     brimMesh.position.set(0, 0.38, 0.14);
     helmetMountGroup.add(brimMesh);
 
-    // Inner suspension headband arc (holds JaanBand puck flush at forehead temporal site)
-    const linerMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.55,
-      metalness: 0.25,
-    });
-    const linerGeo = new THREE.TorusGeometry(1.48, 0.075, 16, 48, Math.PI * 1.45);
+    // Inner suspension headband + rear ratchet adjustment knob + forehead sweatband
+    const linerMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.68,
+        metalness: 0.2,
+      }),
+    );
+    const linerGeo = trackGeo(new THREE.TorusGeometry(1.48, 0.075, 16, 48, Math.PI * 1.45));
     const linerMesh = new THREE.Mesh(linerGeo, linerMat);
     linerMesh.rotation.x = Math.PI / 2;
     linerMesh.rotation.z = -Math.PI * 0.225;
     linerMesh.position.set(0, 0.42, 0);
     helmetMountGroup.add(linerMesh);
 
-    // Spring-clip receiver bracket gripping the puck at forehead suspension
-    const clipBracketGeo = new THREE.BoxGeometry(0.98, 0.32, 0.14);
+    // Forehead foam sweatband cushion
+    const sweatband = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.12, 0.26, 0.12)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x0a0f18, roughness: 0.96 })),
+    );
+    sweatband.position.set(0, 0.44, 1.48);
+    helmetMountGroup.add(sweatband);
+
+    // Rear orange ratchet sizing knob
+    const knobGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 18));
+    knobGeo.rotateX(Math.PI / 2);
+    const ratchetKnob = new THREE.Mesh(knobGeo, safetyOrangeMat);
+    ratchetKnob.position.set(0, 0.42, -1.62);
+    helmetMountGroup.add(ratchetKnob);
+
+    // Spring-clip receiver bracket gripping puck at forehead suspension
+    const clipBracketGeo = trackGeo(new THREE.BoxGeometry(0.98, 0.32, 0.14));
     const clipBracket = new THREE.Mesh(clipBracketGeo, claspMat);
     clipBracket.position.set(0, 0.44, 1.56);
     helmetMountGroup.add(clipBracket);
 
     // =========================================================================
-    // SHARED CORE PUCK ASSEMBLY (IK07 Polycarbonate Shell + Conformal Potting)
+    // SHARED SCREENLESS CORE PUCK (IK07 Potted Shell + 360° Halo + SOS Button)
     // =========================================================================
     const coreGroup = new THREE.Group();
     bandGroup.add(coreGroup);
 
-    const chassisShape = new THREE.Shape();
-    const cw = 0.46;
-    const ch = 0.25;
-    const cr = 0.095;
-    chassisShape.moveTo(-cw + cr, -ch);
-    chassisShape.lineTo(cw - cr, -ch);
-    chassisShape.quadraticCurveTo(cw, -ch, cw, -ch + cr);
-    chassisShape.lineTo(cw, ch - cr);
-    chassisShape.quadraticCurveTo(cw, ch, cw - cr, ch);
-    chassisShape.lineTo(-cw + cr, ch);
-    chassisShape.quadraticCurveTo(-cw, ch, -cw, ch - cr);
-    chassisShape.lineTo(-cw, -ch + cr);
-    chassisShape.quadraticCurveTo(-cw, -ch, -cw + cr, -ch);
-
-    const coreCaseGeo = new THREE.ExtrudeGeometry(chassisShape, {
-      depth: 0.14,
-      bevelEnabled: true,
-      bevelSegments: 4,
-      steps: 1,
-      bevelSize: 0.028,
-      bevelThickness: 0.028,
-    });
+    const chassisShape = createRoundedRectShape(0.46, 0.25, 0.095);
+    const coreCaseGeo = trackGeo(
+      new THREE.ExtrudeGeometry(chassisShape, {
+        depth: 0.14,
+        bevelEnabled: true,
+        bevelSegments: 4,
+        steps: 1,
+        bevelSize: 0.028,
+        bevelThickness: 0.028,
+      }),
+    );
     coreCaseGeo.center();
 
-    const chassisMat = new THREE.MeshPhysicalMaterial({
-      color: finish.chassisColor,
-      roughness: finish.chassisRoughness,
-      metalness: finish.chassisMetalness,
-      anisotropy: 0.8,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.15,
-    });
+    const chassisMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: finish.chassisColor,
+        roughness: finish.chassisRoughness,
+        metalness: finish.chassisMetalness,
+        anisotropy: 0.8,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.15,
+      }),
+    );
     const coreCase = new THREE.Mesh(coreCaseGeo, chassisMat);
     coreCase.castShadow = true;
     coreCase.receiveShadow = true;
     coreGroup.add(coreCase);
 
-    // Conformal polyurethane potting seal gasket (visible when puck pops out)
-    const pottingRingGeo = new THREE.BoxGeometry(0.92, 0.49, 0.045);
-    const pottingRingMat = new THREE.MeshStandardMaterial({
-      color: 0x00e599,
-      roughness: 0.35,
-      metalness: 0.2,
-      emissive: 0x003322,
-      emissiveIntensity: 0.5,
-    });
+    // Safety-orange recessed perimeter grip stripe around side of puck
+    const sideAccentGeo = trackGeo(
+      createRoundedRingGeo(0.486, 0.276, 0.105, 0.464, 0.254, 0.092, 0.018, 0.004),
+    );
+    const sideAccent = new THREE.Mesh(sideAccentGeo, safetyOrangeMat);
+    sideAccent.position.z = 0.0;
+    coreGroup.add(sideAccent);
+
+    // Conformal polyurethane IP68 potting seal gasket (rounded-rect matching contour!)
+    const pottingRingGeo = trackGeo(
+      createRoundedRingGeo(0.455, 0.245, 0.09, 0.39, 0.185, 0.065, 0.028, 0.005),
+    );
+    const pottingRingMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x00e599,
+        roughness: 0.38,
+        metalness: 0.18,
+        emissive: 0x003322,
+        emissiveIntensity: 0.5,
+      }),
+    );
     const pottingRing = new THREE.Mesh(pottingRingGeo, pottingRingMat);
-    pottingRing.position.z = -0.05;
+    pottingRing.position.z = -0.055;
     coreGroup.add(pottingRing);
 
-    // Titanium Bezel Frame
-    const bezelGeo = new THREE.BoxGeometry(0.84, 0.43, 0.036);
+    // ---- Internal Electronics Stack (Revealed cleanly on Exploded View) ----
+    const internalGroup = new THREE.Group();
+    coreGroup.add(internalGroup);
+
+    const pcbTex = trackTex(createInternalPCBTexture());
+    const pcbMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        map: pcbTex,
+        roughness: 0.42,
+        metalness: 0.32,
+      }),
+    );
+    const mainPcbGeo = trackGeo(new THREE.BoxGeometry(0.76, 0.36, 0.026));
+    const mainPcb = new THREE.Mesh(mainPcbGeo, pcbMat);
+    internalGroup.add(mainPcb);
+
+    // RF Shield Can (nRF52840 / ESP32-C3)
+    const rfCan = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.26, 0.21, 0.048)),
+      steelMat,
+    );
+    rfCan.position.set(-0.18, 0.01, 0.036);
+    internalGroup.add(rfCan);
+
+    // 1027 Coin Vibration Motor
+    const vibMotorGeo = trackGeo(new THREE.CylinderGeometry(0.088, 0.088, 0.038, 28));
+    vibMotorGeo.rotateX(Math.PI / 2);
+    const vibMotor = new THREE.Mesh(vibMotorGeo, steelMat);
+    vibMotor.position.set(0.18, 0.075, 0.034);
+    internalGroup.add(vibMotor);
+
+    // Micro 85dB Piezo Acoustic Buzzer Disc
+    const piezoGeo = trackGeo(new THREE.CylinderGeometry(0.076, 0.076, 0.046, 24));
+    piezoGeo.rotateX(Math.PI / 2);
+    const piezoDisc = new THREE.Mesh(
+      piezoGeo,
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.3 })),
+    );
+    piezoDisc.position.set(0.19, -0.085, 0.036);
+    internalGroup.add(piezoDisc);
+
+    // 600 mAh Foil Li-Po Pouch Battery (under PCB)
+    const batteryLayer = new THREE.Group();
+    const lipoPouch = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.62, 0.32, 0.068)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.26 })),
+    );
+    batteryLayer.add(lipoPouch);
+    const kaptonTab = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.09, 0.325, 0.072)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, transparent: true, opacity: 0.9 })),
+    );
+    kaptonTab.position.set(-0.27, 0, 0);
+    batteryLayer.add(kaptonTab);
+    coreGroup.add(batteryLayer);
+
+    // ---- Hollow Titanium Bezel Ring (matching puck contour) ----
+    const bezelGeo = trackGeo(
+      createRoundedRingGeo(0.452, 0.242, 0.088, 0.402, 0.192, 0.066, 0.034, 0.008),
+    );
     const bezelMesh = new THREE.Mesh(bezelGeo, claspMat);
-    bezelMesh.position.z = 0.096;
+    bezelMesh.position.z = 0.095;
+    bezelMesh.castShadow = true;
     coreGroup.add(bezelMesh);
 
-    // Side IP67 ePTFE Hydrophobic Breath-Alcohol Vent + Pulsed MEMS Ethanol Die (+X flank)
+    // ---- SCREENLESS TOP FACE ASSEMBLY (Resin Cap + 360° Halo + SOS Button + Buzzer Grille) ----
+    const topCapGroup = new THREE.Group();
+    topCapGroup.position.z = 0.105;
+    coreGroup.add(topCapGroup);
+
+    // Sealed matte resin inner deck (no glass!)
+    const topDeckShape = createRoundedRectShape(0.408, 0.198, 0.068);
+    const topDeckGeo = trackGeo(
+      new THREE.ExtrudeGeometry(topDeckShape, {
+        depth: 0.022,
+        bevelEnabled: true,
+        bevelSegments: 2,
+        steps: 1,
+        bevelSize: 0.006,
+        bevelThickness: 0.006,
+      }),
+    );
+    topDeckGeo.center();
+    const topDeckMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x0b1017,
+        roughness: 0.55,
+        metalness: 0.15,
+        clearcoat: 0.16,
+        clearcoatRoughness: 0.45,
+      }),
+    );
+    const topDeck = new THREE.Mesh(topDeckGeo, topDeckMat);
+    topDeck.castShadow = true;
+    topCapGroup.add(topDeck);
+
+    // 360° Rounded-Rectangle Frosted LED Halo Diffuser Ring
+    const haloGeo = trackGeo(
+      createRoundedRingGeo(0.398, 0.19, 0.064, 0.362, 0.155, 0.048, 0.018, 0.005),
+    );
+    const haloMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x00e599,
+        emissive: 0x00e599,
+        emissiveIntensity: 1.85,
+        roughness: 0.2,
+        metalness: 0.05,
+        clearcoat: 0.85,
+      }),
+    );
+    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+    haloMesh.position.z = 0.015;
+    topCapGroup.add(haloMesh);
+
+    // Soft additive bloom sheath over halo ring
+    const haloBloomGeo = trackGeo(
+      createRoundedRingGeo(0.418, 0.21, 0.072, 0.342, 0.136, 0.04, 0.004, 0),
+    );
+    const haloBloomMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x00e599,
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const haloBloom = new THREE.Mesh(haloBloomGeo, haloBloomMat);
+    haloBloom.position.z = 0.029;
+    topCapGroup.add(haloBloom);
+
+    // Expanding acoustic buzzer shockwave ring (shown during Critical / Disconnect)
+    const buzzerWaveGeo = trackGeo(
+      createRoundedRingGeo(0.445, 0.238, 0.088, 0.425, 0.218, 0.078, 0.003, 0),
+    );
+    const buzzerWaveMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const buzzerWaveMesh = new THREE.Mesh(buzzerWaveGeo, buzzerWaveMat);
+    buzzerWaveMesh.position.z = 0.032;
+    topCapGroup.add(buzzerWaveMesh);
+
+    // Recessed Tactile Silicone Center SOS / ACK Button
+    const sosTex = trackTex(createSOSFaceTexture());
+    const sosBodyGeo = trackGeo(
+      new THREE.ExtrudeGeometry(createRoundedRectShape(0.248, 0.118, 0.052), {
+        depth: 0.022,
+        bevelEnabled: true,
+        bevelSegments: 3,
+        steps: 1,
+        bevelSize: 0.008,
+        bevelThickness: 0.008,
+      }),
+    );
+    sosBodyGeo.center();
+    const sosSideMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x151c27,
+        roughness: 0.65,
+        metalness: 0.12,
+      }),
+    );
+    const sosBody = new THREE.Mesh(sosBodyGeo, sosSideMat);
+    sosBody.position.z = 0.022;
+    sosBody.castShadow = true;
+    topCapGroup.add(sosBody);
+
+    // SOS Textured Cap Graphic Plane
+    const sosGraphic = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(0.46, 0.21)),
+      trackMat(new THREE.MeshStandardMaterial({ map: sosTex, roughness: 0.58, metalness: 0.08 })),
+    );
+    sosGraphic.position.z = 0.042;
+    topCapGroup.add(sosGraphic);
+
+    // Safety-orange recessed perimeter collar around SOS button
+    const sosCollarGeo = trackGeo(
+      createRoundedRingGeo(0.264, 0.132, 0.058, 0.252, 0.12, 0.052, 0.01, 0.003),
+    );
+    const sosCollar = new THREE.Mesh(sosCollarGeo, safetyOrangeMat);
+    sosCollar.position.z = 0.02;
+    topCapGroup.add(sosCollar);
+
+    // Acoustic 85dB Piezo Buzzer Grille Slots (right shoulder of sealed face)
+    const grilleSlotGeo = trackGeo(new THREE.BoxGeometry(0.011, 0.088, 0.012));
+    const grilleMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x030508, roughness: 0.95 }));
+    for (let i = 0; i < 3; i++) {
+      const slot = new THREE.Mesh(grilleSlotGeo, grilleMat);
+      slot.position.set(0.292 + i * 0.022, 0, 0.018);
+      topCapGroup.add(slot);
+    }
+
+    // 3 Flush Fiber-Optic Micro Status Pips (left shoulder: BLE, PPG, ALC)
+    const pipGeo = trackGeo(new THREE.CircleGeometry(0.014, 16));
+    const pipBleMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+    const pipPpgMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x00e599 }));
+    const pipAlcMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x64748b }));
+
+    const pipBle = new THREE.Mesh(pipGeo, pipBleMat);
+    pipBle.position.set(-0.308, 0.052, 0.02);
+    topCapGroup.add(pipBle);
+
+    const pipPpg = new THREE.Mesh(pipGeo, pipPpgMat);
+    pipPpg.position.set(-0.308, 0.0, 0.02);
+    topCapGroup.add(pipPpg);
+
+    const pipAlc = new THREE.Mesh(pipGeo, pipAlcMat);
+    pipAlc.position.set(-0.308, -0.052, 0.02);
+    topCapGroup.add(pipAlc);
+
+    // =========================================================================
+    // SIDE IP67 ePTFE BREATH-ALCOHOL VENT + PULSED MEMS DIE (+X FLANK)
+    // =========================================================================
     const breathAssembly = new THREE.Group();
     breathAssembly.position.set(0.47, 0.01, 0.01);
     coreGroup.add(breathAssembly);
 
-    const ventCollarGeo = new THREE.CylinderGeometry(0.088, 0.096, 0.04, 24);
-    const ventCollarMat = new THREE.MeshStandardMaterial({
-      color: 0x334155,
-      roughness: 0.25,
-      metalness: 0.88,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0,
-    });
+    const ventCollarGeo = trackGeo(new THREE.CylinderGeometry(0.088, 0.096, 0.04, 24));
+    const ventCollarMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.25,
+        metalness: 0.88,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0,
+      }),
+    );
     const ventCollar = new THREE.Mesh(ventCollarGeo, ventCollarMat);
     ventCollar.rotation.z = Math.PI / 2;
     breathAssembly.add(ventCollar);
 
-    const eptfeMembraneGeo = new THREE.CylinderGeometry(0.064, 0.064, 0.044, 24);
-    const eptfeMembraneMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.88,
-      metalness: 0.05,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0,
-    });
+    const eptfeMembraneGeo = trackGeo(new THREE.CylinderGeometry(0.064, 0.064, 0.044, 24));
+    const eptfeMembraneMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.88,
+        metalness: 0.05,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0,
+      }),
+    );
     const eptfeMembrane = new THREE.Mesh(eptfeMembraneGeo, eptfeMembraneMat);
     eptfeMembrane.rotation.z = Math.PI / 2;
     breathAssembly.add(eptfeMembrane);
 
-    const ventRingGeo = new THREE.RingGeometry(0.068, 0.084, 24);
-    const ventRingMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      side: THREE.DoubleSide,
-    });
+    const ventRingGeo = trackGeo(new THREE.RingGeometry(0.068, 0.084, 24));
+    const ventRingMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        side: THREE.DoubleSide,
+      }),
+    );
     const ventRing = new THREE.Mesh(ventRingGeo, ventRingMat);
     ventRing.rotation.y = Math.PI / 2;
     ventRing.position.x = 0.023;
     breathAssembly.add(ventRing);
 
-    const memsPcbGeo = new THREE.BoxGeometry(0.015, 0.125, 0.125);
-    const memsPcbMat = new THREE.MeshStandardMaterial({
-      color: 0x064e3b,
-      roughness: 0.35,
-      metalness: 0.45,
-      emissive: 0x059669,
-      emissiveIntensity: 0.1,
-    });
+    const memsPcbGeo = trackGeo(new THREE.BoxGeometry(0.015, 0.125, 0.125));
+    const memsPcbMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x064e3b,
+        roughness: 0.35,
+        metalness: 0.45,
+        emissive: 0x059669,
+        emissiveIntensity: 0.1,
+      }),
+    );
     const memsPcb = new THREE.Mesh(memsPcbGeo, memsPcbMat);
     memsPcb.position.x = -0.056;
     breathAssembly.add(memsPcb);
 
-    const memsDieGeo = new THREE.BoxGeometry(0.025, 0.085, 0.085);
-    const memsDieMat = new THREE.MeshStandardMaterial({
-      color: 0xe3a72f,
-      roughness: 0.28,
-      metalness: 0.85,
-      emissive: 0xe3a72f,
-      emissiveIntensity: 0.15,
-    });
+    const memsDieGeo = trackGeo(new THREE.BoxGeometry(0.025, 0.085, 0.085));
+    const memsDieMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe3a72f,
+        roughness: 0.28,
+        metalness: 0.85,
+        emissive: 0xe3a72f,
+        emissiveIntensity: 0.15,
+      }),
+    );
     const memsDie = new THREE.Mesh(memsDieGeo, memsDieMat);
     memsDie.position.x = -0.036;
     breathAssembly.add(memsDie);
 
-    const memsWindowGeo = new THREE.BoxGeometry(0.01, 0.045, 0.045);
-    const memsWindowMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+    const memsWindowGeo = trackGeo(new THREE.BoxGeometry(0.01, 0.045, 0.045));
+    const memsWindowMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
     const memsWindow = new THREE.Mesh(memsWindowGeo, memsWindowMat);
     memsWindow.position.x = -0.02;
     breathAssembly.add(memsWindow);
 
-    // Highlight Halo + Airflow Wave Rings for Breath Vent focus
     const breathHaloGroup = new THREE.Group();
     breathHaloGroup.position.x = 0.032;
     breathHaloGroup.rotation.y = Math.PI / 2;
     breathHaloGroup.visible = false;
     breathAssembly.add(breathHaloGroup);
 
-    const breathHaloInnerGeo = new THREE.RingGeometry(0.105, 0.128, 32);
-    const breathHaloInnerMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.92,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const breathHaloInner = new THREE.Mesh(breathHaloInnerGeo, breathHaloInnerMat);
-    breathHaloGroup.add(breathHaloInner);
+    const breathHaloInnerMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    breathHaloGroup.add(new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.105, 0.128, 32)), breathHaloInnerMat));
 
-    const breathHaloWaveGeo = new THREE.RingGeometry(0.145, 0.168, 32);
-    const breathHaloWaveMat = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: 0.7,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const breathHaloWave = new THREE.Mesh(breathHaloWaveGeo, breathHaloWaveMat);
+    const breathHaloWaveMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x7dd3fc,
+        transparent: true,
+        opacity: 0.7,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const breathHaloWave = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.145, 0.168, 32)), breathHaloWaveMat);
     breathHaloGroup.add(breathHaloWave);
 
     // Opposite (-X) Tactile 10s Breath-Wake Button + nRF52 / ADXL345 Silicon Accent
-    const wakeBtnGeo = new THREE.BoxGeometry(0.04, 0.16, 0.065);
-    const wakeBtn = new THREE.Mesh(wakeBtnGeo, claspMat);
+    const wakeBtn = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.16, 0.065)), claspMat);
     wakeBtn.position.set(-0.48, 0.0, 0.01);
     coreGroup.add(wakeBtn);
 
-    const imuChipGeo = new THREE.BoxGeometry(0.018, 0.09, 0.09);
-    const imuChipMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.25,
-      metalness: 0.85,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 0.15,
-    });
-    const imuChip = new THREE.Mesh(imuChipGeo, imuChipMat);
+    const imuChipMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.25,
+        metalness: 0.85,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.15,
+      }),
+    );
+    const imuChip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.018, 0.09, 0.09)), imuChipMat);
     imuChip.position.set(-0.43, 0.0, 0.01);
     coreGroup.add(imuChip);
 
-    // Dynamic OLED Canvas
-    const displayCanvas = document.createElement('canvas');
-    displayCanvas.width = 512;
-    displayCanvas.height = 256;
-    const dCtx = displayCanvas.getContext('2d');
-    const displayTex = new THREE.CanvasTexture(displayCanvas);
-    displayTex.colorSpace = THREE.SRGBColorSpace;
-    displayTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-
-    const updateOled = (elapsed: number) => {
-      if (!dCtx) return;
-      const {
-        worker: curWorker,
-        mountMode: curMount,
-        condition: curCondition,
-        keepAliveStatus: ka,
-        bpm: curBpm,
-        skinTempC: curTemp,
-        isConnectedStream: streamUp,
-        isDiagnosing: diagnosing,
-        finish: curFinish,
-      } = stateRef.current;
-
-      const isDisc = ka.state === 'disconnected';
-      const hasReport = curBpm !== null && curTemp !== null;
-      const isCritical = isDisc || curCondition === 'critical';
-      const isCaution = !isCritical && curCondition === 'caution';
-      const signalColor = diagnosing
-        ? '#38bdf8'
-        : isCritical
-          ? '#f97316'
-          : isCaution
-            ? '#e3a72f'
-            : hasReport
-              ? '#00e599'
-              : '#94a3b8';
-
-      dCtx.fillStyle = '#04070a';
-      dCtx.fillRect(0, 0, 512, 256);
-
-      dCtx.strokeStyle = isCritical
-        ? 'rgba(249,115,22,0.65)'
-        : isCaution
-          ? 'rgba(227,167,47,0.5)'
-          : 'rgba(255,255,255,0.08)';
-      dCtx.lineWidth = isCritical ? 3 : 2;
-      dCtx.strokeRect(10, 10, 492, 236);
-
-      const mountTag = curMount.toUpperCase();
-      const headerTitle = diagnosing
-        ? 'DIAGNOSTIC SCAN'
-        : curWorker
-          ? `[${mountTag}] ${curWorker.id}`
-          : `[${mountTag}] PUCK MK-IV`;
-
-      dCtx.fillStyle = hasReport || diagnosing || isDisc ? signalColor : curFinish.accentHex;
-      dCtx.font = 'bold 20px "JetBrains Mono", monospace';
-      dCtx.fillText(headerTitle.slice(0, 22), 28, 44);
-
-      const statusBadge = isDisc
-        ? 'DISC FAIL'
-        : curWorker?.mq3Status === 'flagged'
-          ? 'ALC FLAG'
-          : !curWorker
-            ? 'UNLINKED'
-            : !hasReport
-              ? 'AWAITING'
-              : isCritical
-                ? 'CRITICAL'
-                : isCaution
-                  ? 'CAUTION'
-                  : streamUp
-                    ? 'LIVE OK'
-                    : 'SYNCED';
-
-      dCtx.fillStyle = hasReport || isDisc ? signalColor : '#94a3b8';
-      dCtx.font = 'bold 18px "JetBrains Mono", monospace';
-      dCtx.fillText(statusBadge, 366, 44);
-
-      // Waveform or Disconnect Warning
-      dCtx.strokeStyle = signalColor;
-      dCtx.lineWidth = hasReport && !isDisc ? 5 : 2.5;
-      dCtx.beginPath();
-      const waveY = 136;
-      for (let i = 0; i <= 80; i++) {
-        const u = i / 80;
-        const x = 28 + u * 456;
-        let y = waveY;
-        if (hasReport && !isDisc) {
-          const phase = (u * 2.1 - elapsed * (curBpm / 60)) % 1;
-          const cyc = phase < 0 ? phase + 1 : phase;
-          const spike =
-            Math.exp(-Math.pow((cyc - 0.35) / 0.025, 2)) * -52 +
-            Math.exp(-Math.pow((cyc - 0.42) / 0.03, 2)) * 24 -
-            Math.exp(-Math.pow((cyc - 0.56) / 0.055, 2)) * 14;
-          y = waveY + spike;
-        }
-        if (i === 0) dCtx.moveTo(x, y);
-        else dCtx.lineTo(x, y);
-      }
-      dCtx.stroke();
-
-      if (isDisc) {
-        dCtx.fillStyle = '#f97316';
-        dCtx.font = 'bold 24px "JetBrains Mono", monospace';
-        dCtx.fillText('MECHANICAL FAIL / LEAD-OFF', 28, 212);
-      } else if (hasReport) {
-        dCtx.fillStyle = '#f8fafc';
-        dCtx.font = 'bold 46px "Plus Jakarta Sans", sans-serif';
-        dCtx.fillText(String(curBpm), 28, 220);
-
-        const lim = curWorker?.dynamicHrR ?? 140;
-        const rf = curWorker?.riskFactor ?? 1.0;
-        dCtx.fillStyle = signalColor;
-        dCtx.font = 'bold 18px "JetBrains Mono", monospace';
-        dCtx.fillText(
-          `BPM • ${curTemp.toFixed(1)}°C • LIM ${lim} (Rf ${rf.toFixed(2)})`,
-          112,
-          215,
-        );
-      } else {
-        dCtx.fillStyle = '#e2e8f0';
-        dCtx.font = 'bold 21px "Plus Jakarta Sans", sans-serif';
-        dCtx.fillText(
-          curWorker ? 'Awaiting real band packet' : 'Pair worker band to stream',
-          28,
-          216,
-        );
-      }
-
-      displayTex.needsUpdate = true;
-    };
-
-    updateOled(0);
-
-    const displayPlate = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.76, 0.36),
-      new THREE.MeshBasicMaterial({
-        map: displayTex,
-        transparent: true,
-        opacity: 0.96,
-      }),
-    );
-    displayPlate.position.z = 0.118;
-    coreGroup.add(displayPlate);
-
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0b121a,
-      roughness: 0.04,
-      metalness: 0.08,
-      transmission: isSoftwareGl ? 0 : 0.72,
-      transparent: true,
-      opacity: isSoftwareGl ? 0.28 : 0.94,
-      ior: 1.77,
-      thickness: 0.18,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      depthWrite: false,
-    });
-    const screenMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(0.8, 0.39, 0.025),
-      glassMat,
-    );
-    screenMesh.position.z = 0.135;
-    screenMesh.renderOrder = 2;
-    coreGroup.add(screenMesh);
-
-    // Underside Optical PPG & Skin Thermistor Array
+    // =========================================================================
+    // UNDERSIDE OPTICAL PPG + TMP117 THERMISTOR + MAGNETIC POGO CHARGING PINS
+    // =========================================================================
     const sensorGroup = new THREE.Group();
     sensorGroup.position.z = -0.1;
     coreGroup.add(sensorGroup);
 
     const sensorRing = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.185, 0.205, 0.045, 32),
-      new THREE.MeshStandardMaterial({
-        color: 0x1e293b,
-        roughness: 0.25,
-        metalness: 0.85,
-      }),
+      trackGeo(new THREE.CylinderGeometry(0.185, 0.205, 0.045, 32)),
+      trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.85 })),
     );
     sensorRing.rotation.x = Math.PI / 2;
     sensorGroup.add(sensorRing);
 
-    const ppgPcbGeo = new THREE.CircleGeometry(0.122, 32);
-    const ppgPcbMat = new THREE.MeshStandardMaterial({
-      color: 0x064e3b,
-      roughness: 0.35,
-      metalness: 0.45,
-      emissive: 0x059669,
-      emissiveIntensity: 0.15,
-    });
-    const ppgPcbMesh = new THREE.Mesh(ppgPcbGeo, ppgPcbMat);
+    const ppgPcbMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x064e3b,
+        roughness: 0.35,
+        metalness: 0.45,
+        emissive: 0x059669,
+        emissiveIntensity: 0.15,
+      }),
+    );
+    const ppgPcbMesh = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.122, 32)), ppgPcbMat);
     ppgPcbMesh.rotation.y = Math.PI;
     ppgPcbMesh.position.z = -0.0235;
     sensorGroup.add(ppgPcbMesh);
 
-    const thermistorMat = new THREE.MeshStandardMaterial({
-      color: 0xe3a72f,
-      roughness: 0.22,
-      metalness: 0.92,
-      emissive: 0xe3a72f,
-      emissiveIntensity: 0.1,
-    });
+    const thermistorMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xe3a72f,
+        roughness: 0.22,
+        metalness: 0.92,
+        emissive: 0xe3a72f,
+        emissiveIntensity: 0.1,
+      }),
+    );
     const thermistorRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.125, 0.16, 32),
+      trackGeo(new THREE.RingGeometry(0.125, 0.16, 32)),
       thermistorMat,
     );
     thermistorRing.rotation.y = Math.PI;
     thermistorRing.position.z = -0.025;
     sensorGroup.add(thermistorRing);
 
-    const sensorGlowMat = new THREE.MeshBasicMaterial({ color: 0x00e599 });
+    const sensorGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: 0x00e599 }));
     const sensorLedCenter = new THREE.Mesh(
-      new THREE.CircleGeometry(0.055, 24),
+      trackGeo(new THREE.CircleGeometry(0.055, 24)),
       sensorGlowMat,
     );
     sensorLedCenter.rotation.y = Math.PI;
     sensorLedCenter.position.z = -0.026;
     sensorGroup.add(sensorLedCenter);
 
-    const flankMat = new THREE.MeshBasicMaterial({ color: 0xe3a72f });
-    const flankL = new THREE.Mesh(new THREE.CircleGeometry(0.028, 16), flankMat);
+    const flankMat = trackMat(new THREE.MeshBasicMaterial({ color: 0xe3a72f }));
+    const flankGeo = trackGeo(new THREE.CircleGeometry(0.028, 16));
+    const flankL = new THREE.Mesh(flankGeo, flankMat);
     flankL.rotation.y = Math.PI;
     flankL.position.set(-0.092, 0, -0.026);
     sensorGroup.add(flankL);
@@ -1007,6 +1385,18 @@ export function BandViewport3D({
     flankR.position.set(0.092, 0, -0.026);
     sensorGroup.add(flankR);
 
+    // Gold-plated magnetic pogo charging contacts flanking PPG array
+    const pogoGoldMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.96, roughness: 0.16 }),
+    );
+    const pogoPinGeo = trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.022, 16));
+    pogoPinGeo.rotateX(Math.PI / 2);
+    for (const py of [-0.06, 0.06]) {
+      const pin = new THREE.Mesh(pogoPinGeo, pogoGoldMat);
+      pin.position.set(-0.3, py, -0.012);
+      sensorGroup.add(pin);
+    }
+
     // Highlight Halo Rings for PPG Array focus
     const ppgHaloGroup = new THREE.Group();
     ppgHaloGroup.position.z = -0.032;
@@ -1014,37 +1404,42 @@ export function BandViewport3D({
     ppgHaloGroup.visible = false;
     sensorGroup.add(ppgHaloGroup);
 
-    const ppgHaloInnerGeo = new THREE.RingGeometry(0.205, 0.232, 36);
-    const ppgHaloInnerMat = new THREE.MeshBasicMaterial({
-      color: 0x00e599,
-      transparent: true,
-      opacity: 0.95,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const ppgHaloInner = new THREE.Mesh(ppgHaloInnerGeo, ppgHaloInnerMat);
-    ppgHaloGroup.add(ppgHaloInner);
+    const ppgHaloInnerMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x00e599,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    ppgHaloGroup.add(new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.205, 0.232, 36)), ppgHaloInnerMat));
 
-    const ppgHaloOuterGeo = new THREE.RingGeometry(0.258, 0.282, 36);
-    const ppgHaloOuterMat = new THREE.MeshBasicMaterial({
-      color: 0x34d399,
-      transparent: true,
-      opacity: 0.72,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const ppgHaloOuter = new THREE.Mesh(ppgHaloOuterGeo, ppgHaloOuterMat);
+    const ppgHaloOuterMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x34d399,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const ppgHaloOuter = new THREE.Mesh(trackGeo(new THREE.RingGeometry(0.258, 0.282, 36)), ppgHaloOuterMat);
     ppgHaloGroup.add(ppgHaloOuter);
 
     // Mount Hardware Focus Halo
-    const mountHaloGeo = new THREE.TorusGeometry(0.36, 0.018, 12, 36);
-    const mountHaloMat = new THREE.MeshBasicMaterial({
-      color: 0xe3a72f,
-      transparent: true,
-      opacity: 0.9,
-      depthWrite: false,
-    });
-    const mountHaloMesh = new THREE.Mesh(mountHaloGeo, mountHaloMat);
+    const mountHaloMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xe3a72f,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      }),
+    );
+    const mountHaloMesh = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.36, 0.018, 12, 36)),
+      mountHaloMat,
+    );
     mountHaloMesh.visible = false;
     bandGroup.add(mountHaloMesh);
 
@@ -1067,7 +1462,6 @@ export function BandViewport3D({
     let frameId = 0;
     let isDisposed = false;
     let explodeFactor = 0;
-    let lastOledUpdate = -1;
     const clock = new THREE.Clock();
 
     const afterDraw = (cb: () => void) => {
@@ -1098,6 +1492,11 @@ export function BandViewport3D({
       bicepMountGroup.visible = cur.mountMode === 'bicep';
       helmetMountGroup.visible = cur.mountMode === 'helmet';
 
+      // X-Ray Helmet Shell toggle
+      helmetShellMat.transparent = cur.xRayHelmet;
+      helmetShellMat.opacity = cur.xRayHelmet ? 0.44 : 1.0;
+      helmetShellMat.depthWrite = !cur.xRayHelmet;
+
       bandMat.color.setHex(cur.finish.bandColor);
       bandMat.roughness = cur.finish.bandRoughness;
       bandMat.metalness = cur.finish.bandMetalness;
@@ -1110,11 +1509,15 @@ export function BandViewport3D({
       claspMat.roughness = cur.finish.claspRoughness;
       claspMat.metalness = cur.finish.claspMetalness;
 
-      pottingRingMat.color.setHex(
-        cur.keepAliveStatus.state === 'disconnected' ? 0xf97316 : 0x00e599,
-      );
+      const isDisc = cur.keepAliveStatus.state === 'disconnected';
+      const isCritical = isDisc || cur.condition === 'critical';
+      const isCaution = !isCritical && cur.condition === 'caution';
+      const isFlaggedAlc = cur.worker?.mq3Status === 'flagged';
+      const hasReport = cur.bpm !== null && cur.bpm > 0 && !isDisc;
 
-      // Exploded separation + automatic slight lift when inspecting underside PPG or side Breath Vent
+      pottingRingMat.color.setHex(isDisc ? 0xf97316 : 0x00e599);
+
+      // Exploded separation + automatic slight lift when inspecting PPG or Breath Vent
       const targetExplode = cur.exploded
         ? 1
         : cur.preset === 'sensor'
@@ -1124,22 +1527,31 @@ export function BandViewport3D({
             : 0;
       explodeFactor = THREE.MathUtils.damp(explodeFactor, targetExplode, 7, delta);
 
+      // Subtle high-frequency haptic buzz vibration when Critical / Disconnect alert fires
+      const buzzX = isCritical ? Math.sin(elapsed * 95) * 0.012 : 0;
+      const buzzY = isCritical ? Math.cos(elapsed * 82) * 0.008 : 0;
+
       if (cur.mountMode === 'helmet') {
-        coreGroup.position.set(0, 0.44, 1.66 + explodeFactor * 0.56);
+        coreGroup.position.set(buzzX, 0.44 + buzzY, 1.66 + explodeFactor * 0.56);
         coreGroup.rotation.set(0, 0, 0);
       } else if (cur.mountMode === 'bicep') {
-        coreGroup.position.set(0, 1.36 + explodeFactor * 0.52, 0);
+        coreGroup.position.set(buzzX, 1.36 + explodeFactor * 0.52 + buzzY, 0);
         coreGroup.rotation.set(-Math.PI / 2, 0, 0);
       } else {
-        coreGroup.position.set(0, 1.13 + explodeFactor * 0.48, 0);
+        coreGroup.position.set(buzzX, 1.13 + explodeFactor * 0.48 + buzzY, 0);
         coreGroup.rotation.set(-Math.PI / 2, 0, 0);
       }
 
-      screenMesh.position.z = 0.135 + explodeFactor * 0.42;
-      displayPlate.position.z = 0.118 + explodeFactor * 0.24;
-      bezelMesh.position.z = 0.096 + explodeFactor * 0.12;
-      pottingRing.position.z = -0.05 - explodeFactor * 0.14;
-      sensorGroup.position.z = -0.1 - explodeFactor * 0.34;
+      // Layered screenless exploded stack
+      topCapGroup.position.z = 0.105 + explodeFactor * 0.48;
+      bezelMesh.position.z = 0.095 + explodeFactor * 0.3;
+      internalGroup.position.z = 0.0 + explodeFactor * 0.14;
+      internalGroup.visible = explodeFactor > 0.04;
+      batteryLayer.position.z = -0.02 - explodeFactor * 0.08;
+      batteryLayer.visible = explodeFactor > 0.04;
+      pottingRing.position.z = -0.055 - explodeFactor * 0.19;
+      sensorGroup.position.z = -0.1 - explodeFactor * 0.36;
+
       breathAssembly.position.x = 0.47 + explodeFactor * 0.28;
       const isBreathFocus = cur.preset === 'breath';
       const capOpen = isBreathFocus ? 0.09 : explodeFactor * 0.08;
@@ -1153,12 +1565,70 @@ export function BandViewport3D({
       imuChip.position.x = -0.43 - explodeFactor * 0.04;
       claspGroup.position.y = -1.12 - explodeFactor * 0.26;
 
+      // Dynamic 360° Halo LED Lighting Patterns (Replaces Digital Screen Alerts!)
+      let haloColorHex = 0x00e599;
+      let haloIntensity = 1.6;
+      let bloomOpacity = 0.22;
+      let lightIntensity = 1.3;
+
+      if (cur.isDiagnosing) {
+        haloColorHex = 0x38bdf8;
+        const scan = 0.5 + 0.5 * Math.sin(elapsed * 8.5);
+        haloIntensity = 0.8 + scan * 2.2;
+        bloomOpacity = 0.15 + scan * 0.3;
+        lightIntensity = 1.0 + scan * 1.4;
+        buzzerWaveMat.opacity = 0;
+      } else if (isCritical) {
+        haloColorHex = isDisc ? 0xf97316 : 0xef4444;
+        const strobe = Math.sin(elapsed * 16) > 0 ? 1 : 0.15;
+        haloIntensity = strobe * 3.6;
+        bloomOpacity = strobe * 0.52;
+        lightIntensity = strobe * 2.8;
+
+        // Expanding acoustic buzzer shockwave ring
+        const wave = (elapsed * 1.7) % 1;
+        const ws = 1 + wave * 0.55;
+        buzzerWaveMesh.scale.set(ws, ws, 1);
+        buzzerWaveMat.color.setHex(haloColorHex);
+        buzzerWaveMat.opacity = (1 - wave) * 0.58;
+      } else if (isCaution) {
+        haloColorHex = 0xe3a72f;
+        const triplePulse = Math.pow(Math.max(0, Math.sin(elapsed * 6.5)), 2);
+        haloIntensity = 0.55 + triplePulse * 2.3;
+        bloomOpacity = 0.1 + triplePulse * 0.32;
+        lightIntensity = 0.65 + triplePulse * 1.6;
+        buzzerWaveMat.opacity = 0;
+      } else if (hasReport) {
+        haloColorHex = 0x00e599;
+        const breath = 0.5 + 0.5 * Math.sin(elapsed * 2.4);
+        haloIntensity = 1.15 + breath * 1.1;
+        bloomOpacity = 0.14 + breath * 0.18;
+        lightIntensity = 0.9 + breath * 0.8;
+        buzzerWaveMat.opacity = 0;
+      } else {
+        haloColorHex = 0x64748b;
+        const idle = 0.5 + 0.5 * Math.sin(elapsed * 1.4);
+        haloIntensity = 0.4 + idle * 0.45;
+        bloomOpacity = 0.06 + idle * 0.06;
+        lightIntensity = 0.35 + idle * 0.25;
+        buzzerWaveMat.opacity = 0;
+      }
+
+      haloMat.color.setHex(haloColorHex);
+      haloMat.emissive.setHex(haloColorHex);
+      haloMat.emissiveIntensity = haloIntensity;
+      haloBloomMat.color.setHex(haloColorHex);
+      haloBloomMat.opacity = bloomOpacity;
+
+      // Micro Fiber-Optic Shoulder Status Pips
+      pipBleMat.color.setHex(cur.isConnectedStream && !isDisc ? 0x38bdf8 : 0x334155);
+      pipPpgMat.color.setHex(hasReport ? 0x00e599 : isCritical ? 0xef4444 : 0x334155);
+      pipAlcMat.color.setHex(
+        isFlaggedAlc ? 0xf97316 : cur.worker?.mq3Status === 'clear' ? 0x00e599 : 0x475569,
+      );
+
       ventRingMat.color.setHex(
-        cur.worker?.mq3Status === 'flagged'
-          ? 0xf97316
-          : cur.worker?.mq3Status === 'clear'
-            ? 0x00e599
-            : 0x38bdf8,
+        isFlaggedAlc ? 0xf97316 : cur.worker?.mq3Status === 'clear' ? 0x00e599 : 0x38bdf8,
       );
 
       // Part Highlighting & Animated Focus Halos
@@ -1211,7 +1681,15 @@ export function BandViewport3D({
 
       bandGroup.updateMatrixWorld(true);
 
-      // Focus PointLight illuminates whichever part is highlighted
+      // Keep dynamic halo bounce light positioned right over the top face
+      topCapGroup.getWorldPosition(_partPos);
+      topCapGroup.getWorldQuaternion(_partQuat);
+      _normalVec.set(0, 0, 1).applyQuaternion(_partQuat).normalize();
+      haloLight.color.setHex(haloColorHex);
+      haloLight.intensity = lightIntensity;
+      haloLight.position.copy(_partPos).addScaledVector(_normalVec, 0.45);
+
+      // Focus PointLight
       if (isSensorFocus) {
         sensorGroup.getWorldPosition(_partPos);
         sensorGroup.getWorldQuaternion(_partQuat);
@@ -1317,12 +1795,10 @@ export function BandViewport3D({
       }
 
       if (cur.autoOrbit && !cur.presetTransitionActive) {
-        bandGroup.rotation.y += delta * 0.26;
+        bandGroup.rotation.y += delta * 0.24;
       }
       bandGroup.position.y = Math.sin(elapsed * 1.4) * 0.04;
 
-      const isDisc = cur.keepAliveStatus.state === 'disconnected';
-      const hasReport = cur.bpm !== null && cur.bpm > 0 && !isDisc;
       const pulseSpeed = cur.isDiagnosing
         ? 8.5
         : isDisc
@@ -1336,9 +1812,9 @@ export function BandViewport3D({
           : 0.08;
       const hue = cur.isDiagnosing
         ? 0.54
-        : isDisc || cur.condition === 'critical'
+        : isCritical
           ? 0.05
-          : cur.condition === 'caution'
+          : isCaution
             ? 0.11
             : 0.43;
       sensorGlowMat.color.setHSL(
@@ -1346,11 +1822,6 @@ export function BandViewport3D({
         hasReport || cur.isDiagnosing || isDisc || isSensorFocus ? 1.0 : 0.25,
         (isSensorFocus ? 0.36 : 0.22) + pulse * 0.36,
       );
-
-      if (elapsed - lastOledUpdate > 0.066) {
-        lastOledUpdate = elapsed;
-        updateOled(elapsed);
-      }
 
       controls.update();
       renderer.render(scene, camera);
@@ -1423,75 +1894,9 @@ export function BandViewport3D({
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
       controls.dispose();
-      wristGeo.dispose();
-      claspMainGeo.dispose();
-      claspTrimGeo.dispose();
-      bicepGeo.dispose();
-      bicepBuckleGeo.dispose();
-      bicepCradleGeo.dispose();
-      helmetDomeGeo.dispose();
-      crestGeo.dispose();
-      brimGeo.dispose();
-      linerGeo.dispose();
-      clipBracketGeo.dispose();
-      coreCaseGeo.dispose();
-      pottingRingGeo.dispose();
-      bezelGeo.dispose();
-      ventCollarGeo.dispose();
-      eptfeMembraneGeo.dispose();
-      ventRingGeo.dispose();
-      memsPcbGeo.dispose();
-      memsDieGeo.dispose();
-      memsWindowGeo.dispose();
-      breathHaloInnerGeo.dispose();
-      breathHaloWaveGeo.dispose();
-      wakeBtnGeo.dispose();
-      imuChipGeo.dispose();
-      screenMesh.geometry.dispose();
-      displayPlate.geometry.dispose();
-      sensorRing.geometry.dispose();
-      ppgPcbGeo.dispose();
-      thermistorRing.geometry.dispose();
-      sensorLedCenter.geometry.dispose();
-      flankL.geometry.dispose();
-      ppgHaloInnerGeo.dispose();
-      ppgHaloOuterGeo.dispose();
-      mountHaloGeo.dispose();
-      contactShadow.geometry.dispose();
-
-      bandMat.dispose();
-      bicepBandMat.dispose();
-      helmetShellMat.dispose();
-      linerMat.dispose();
-      cradleMat.dispose();
-      chassisMat.dispose();
-      pottingRingMat.dispose();
-      ventCollarMat.dispose();
-      eptfeMembraneMat.dispose();
-      ventRingMat.dispose();
-      memsPcbMat.dispose();
-      memsDieMat.dispose();
-      memsWindowMat.dispose();
-      breathHaloInnerMat.dispose();
-      breathHaloWaveMat.dispose();
-      imuChipMat.dispose();
-      claspMat.dispose();
-      claspRingMat.dispose();
-      glassMat.dispose();
-      (displayPlate.material as THREE.Material).dispose();
-      (sensorRing.material as THREE.Material).dispose();
-      ppgPcbMat.dispose();
-      thermistorMat.dispose();
-      sensorGlowMat.dispose();
-      flankMat.dispose();
-      ppgHaloInnerMat.dispose();
-      ppgHaloOuterMat.dispose();
-      mountHaloMat.dispose();
-      (contactShadow.material as THREE.Material).dispose();
-
-      bumpTex.dispose();
-      displayTex.dispose();
-      shadowTex.dispose();
+      geometriesToDispose.forEach((g) => g.dispose());
+      materialsToDispose.forEach((m) => m.dispose());
+      texturesToDispose.forEach((t) => t.dispose());
       envTex.dispose();
       renderer.dispose();
 
@@ -1516,21 +1921,38 @@ export function BandViewport3D({
       <div className="absolute top-3.5 left-3.5 right-3.5 z-20 flex items-center justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium text-slate-200 bg-[#070b0e]/90 border border-white/10">
           <View className="w-3.5 h-3.5 text-titaniumGold" aria-hidden="true" />
-          <span>IK07 Modular Puck · {currentMountSpec.shortLabel}</span>
+          <span>Screenless IK07 Puck · {currentMountSpec.shortLabel}</span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setAutoOrbit((prev) => !prev)}
-          className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono uppercase tracking-wide text-slate-200 bg-[#070b0e]/90 border border-white/10 hover:border-emeraldGlow/40 transition-colors cursor-pointer"
-        >
-          {autoOrbit ? (
-            <RotateCw className="w-3 h-3 text-emeraldGlow" aria-hidden="true" />
-          ) : (
-            <RotateCcw className="w-3 h-3 text-slate-400" aria-hidden="true" />
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          {mountMode === 'helmet' && (
+            <button
+              type="button"
+              onClick={() => setXRayHelmet((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-mono uppercase tracking-wide text-slate-200 bg-[#070b0e]/90 border border-white/10 hover:border-titaniumGold/40 transition-colors cursor-pointer"
+            >
+              {xRayHelmet ? (
+                <Eye className="w-3 h-3 text-titaniumGold" aria-hidden="true" />
+              ) : (
+                <EyeOff className="w-3 h-3 text-slate-400" aria-hidden="true" />
+              )}
+              <span>{xRayHelmet ? 'X-Ray On' : 'Solid Shell'}</span>
+            </button>
           )}
-          <span>{autoOrbit ? 'Kinetic Orbit On' : 'Manual Orbit'}</span>
-        </button>
+
+          <button
+            type="button"
+            onClick={() => setAutoOrbit((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono uppercase tracking-wide text-slate-200 bg-[#070b0e]/90 border border-white/10 hover:border-emeraldGlow/40 transition-colors cursor-pointer"
+          >
+            {autoOrbit ? (
+              <RotateCw className="w-3 h-3 text-emeraldGlow" aria-hidden="true" />
+            ) : (
+              <RotateCcw className="w-3 h-3 text-slate-400" aria-hidden="true" />
+            )}
+            <span>{autoOrbit ? 'Kinetic Orbit On' : 'Manual Orbit'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Live 3D-Projected Hardware / Sensor Callout Leader Pin */}
@@ -1590,14 +2012,14 @@ export function BandViewport3D({
         <div
           ref={mountRef}
           className="w-full h-full cursor-grab active:cursor-grabbing"
-          aria-label="Interactive 3D JaanBand Core MK-IV modular puck"
+          aria-label="Interactive 3D JaanBand Core MK-IV screenless modular puck"
         />
       ) : (
         <div className="w-full h-full flex flex-col items-center justify-center px-6 text-center">
           <div className="w-24 h-24 rounded-full border-4 border-emeraldGlow/40 bg-obsidian-800 flex items-center justify-center mb-3">
             <View className="w-9 h-9 text-emeraldGlow" />
           </div>
-          <p className="text-sm font-semibold text-white">JaanBand Core MK-IV</p>
+          <p className="text-sm font-semibold text-white">JaanBand Core MK-IV (Screenless)</p>
           <p className="text-xs text-slate-400 mt-1 max-w-xs">
             {currentMountSpec.label} — {currentMountSpec.spec}
           </p>
@@ -1606,7 +2028,6 @@ export function BandViewport3D({
 
       {/* Collapsible Bottom Control Dock (Mount Switcher + Camera + Explode) */}
       <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-1.5 pointer-events-none">
-
         <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-[#070b0e]/92 border border-white/10 p-1 shadow-lg">
           {MOUNT_OPTIONS.map((opt) => {
             const active = mountMode === opt.id;
@@ -1684,7 +2105,7 @@ export function BandViewport3D({
                   ? 'bg-titaniumGold/20 text-titaniumGold border border-titaniumGold/40'
                   : 'bg-obsidian-800 text-slate-200 border border-white/10 hover:border-white/20'
               }`}
-              title="Pop out core puck & inspect conformal potting layers"
+              title="Pop out core puck & inspect internal PCB, Li-Po & IP68 gasket"
             >
               <Layers className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{exploded ? 'Seat Puck' : 'Pop Puck'}</span>
